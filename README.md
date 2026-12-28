@@ -4,30 +4,27 @@
 
 **Zero-dependency idiomatic Go SDK for iconfigly with lock-free atomic bundle snapshots and ETag polling.**
 
-[![Release](https://img.shields.io/badge/release-v1.0.1-A7F175?style=flat-square&labelColor=0e1318)](https://github.com/PathumSandeepa/iconfigly-sdk-go/releases)
+[![Release](https://img.shields.io/badge/release-v1.0.2-A7F175?style=flat-square&labelColor=0e1318)](https://github.com/PathumSandeepa/iconfigly-sdk-go/releases)
 [![Go](https://img.shields.io/badge/Go-1.27.2-00ADD8?style=flat-square&logo=go&logoColor=white&labelColor=0e1318)](https://go.dev/)
-[![Dependencies](https://img.shields.io/badge/external_deps-0-A7F175?style=flat-square&labelColor=0e1318)](#key-features)
+[![Dependencies](https://img.shields.io/badge/external_deps-0-A7F175?style=flat-square&labelColor=0e1318)](#what-it-does)
 [![License: MIT](https://img.shields.io/badge/license-MIT-white?style=flat-square&labelColor=0e1318)](https://opensource.org/licenses/MIT)
 
-[Live Docs](https://pathumsandeepa.github.io/iconfigly-docs/docs#polyglot-sdks) &middot; [Backend API](https://github.com/PathumSandeepa/iconfigly-api) &middot; [Releases](https://github.com/PathumSandeepa/iconfigly-sdk-go/releases)
+[Live Docs](https://pathumsandeepa.github.io/iconfigly-docs/docs#polyglot-sdks) | [Backend API](https://github.com/PathumSandeepa/iconfigly-api) | [Releases](https://github.com/PathumSandeepa/iconfigly-sdk-go/releases)
 
 </div>
 
 ---
 
-## Overview
+## What It Does
 
-`iconfigly-sdk-go` brings live configuration delivery and fleet telemetry to Go microservices with **zero external dependencies**. Active bundles are held in an `atomic.Pointer[RuntimeBundle]` for lock-free concurrent reads, polled via conditional `If-None-Match` ETags (`304 Not Modified`), and paired with ±15% jittered heartbeats and graceful deregistration.
+`iconfigly-sdk-go` embeds **iconfigly** runtime configuration and fleet telemetry into Go services with zero external dependencies in `go.mod`.
 
----
-
-## Key Features
-
-- **100% Go Standard Library**: Zero third-party modules in `go.mod` (`net/http`, `sync/atomic`, `context`, `encoding/json`, `math/rand/v2`).
-- **Lock-Free Snapshot Reads**: Hot-path calls (`GetString`, `GetInt`, `GetBool`, `GetSecret`) read directly from `atomic.Pointer[RuntimeBundle]`.
-- **Conditional `ETag` Caching**: Unchanged polls return `304 Not Modified` with zero OpenBao calls and zero allocations.
-- **Thundering-Herd Jitter**: Uniform ±15% randomization spreads heartbeat and poll traffic across restarted fleets.
-- **Context-Aware Shutdown**: `Close(ctx)` cancels background goroutines cleanly, waits for exit, and invokes `POST /api/v1/telemetry/deregister`.
+- **Loads the full runtime bundle on startup**: `NewClient` fetches config items, bound resource metadata, and (optionally) resolved OpenBao secrets in one HTTP call before returning the client.
+- **Serves lock-free concurrent reads**: Stores the active `*RuntimeBundle` inside an `atomic.Pointer` so HTTP handlers calling `GetString`, `GetInt`, `GetBool`, `GetSecret`, or `GetResourceMetadata` never block on a mutex.
+- **Swaps snapshots safely on update**: Polls with `If-None-Match` ETags so unchanged bundles return `304 Not Modified` with zero allocations. When a new version arrives, the pointer swaps atomically and triggers your optional `OnUpdate` callback.
+- **Reports live instance heartbeats**: Runs a background goroutine with +/-15% uniform jitter to report active config, resource, and secret versions to `iconfigly-api` and immediately refreshes if the API reports `reload_required`.
+- **Deregisters cleanly on shutdown**: `Close(ctx)` cancels the background goroutine, waits for it to exit, and calls `POST /api/v1/telemetry/deregister` so shutting-down pods or processes are not flagged as drifted.
+- **100% standard library**: Uses only `net/http`, `sync/atomic`, `context`, `encoding/json`, and `math/rand/v2`.
 
 ---
 
@@ -101,18 +98,18 @@ func main() {
 
 | Field | Required | Default | Description |
 | :--- | :---: | :--- | :--- |
-| `APIURL` | **Yes** | — | iconfigly API base URL |
-| `Token` | **Yes** | — | Personal Access Token (`icfg_pat_...`) |
-| `Project` | **Yes** | — | Project slug |
-| `Service` | **Yes** | — | Service slug |
-| `Environment` | **Yes** | — | Environment slug (`dev`, `qa`, `uat`, `prod`) |
+| `APIURL` | **Yes** | (none) | iconfigly API base URL |
+| `Token` | **Yes** | (none) | Personal Access Token (`icfg_pat_...`) |
+| `Project` | **Yes** | (none) | Project slug |
+| `Service` | **Yes** | (none) | Service slug |
+| `Environment` | **Yes** | (none) | Environment slug (`dev`, `qa`, `uat`, `prod`) |
 | `InstanceID` | No | `<hostname>-<hex8>` | Unique instance identifier |
 | `Hostname` | No | `os.Hostname()` | Reported hostname |
 | `ClientVersion` | No | `1.0.0` | Reported SDK version |
 | `DeploymentVersion` | No | `""` | Application version / Git SHA |
 | `ResolveSecrets` | No | `false` | Resolve OpenBao KV v2 secrets |
 | `PollInterval` | No | `30s` | Conditional bundle poll interval |
-| `HeartbeatInterval` | No | `30s` | Heartbeat interval (±15% jitter) |
+| `HeartbeatInterval` | No | `30s` | Heartbeat interval (+/-15% jitter) |
 | `RequestTimeout` | No | `5s` | Per-request timeout |
 | `HTTPClient` | No | default client | Custom `*http.Client` |
 | `DisableBackgroundLoop` | No | `false` | Disable background goroutine |
@@ -151,15 +148,15 @@ client_test.go                # httptest & concurrency tests
 
 | Repository | Role |
 | :--- | :--- |
-| [**iconfigly-sdk-go**](https://github.com/PathumSandeepa/iconfigly-sdk-go) | Zero-dependency Go SDK *(this repo)* |
+| [**iconfigly-sdk-go**](https://github.com/PathumSandeepa/iconfigly-sdk-go) | Zero-dependency Go SDK (this repo) |
 | [iconfigly-sdk-js](https://github.com/PathumSandeepa/iconfigly-sdk-js) | Zero-dependency Node.js / TypeScript SDK (`@iconfigly/sdk`) |
-| [iconfigly-sdk-ja](https://github.com/PathumSandeepa/iconfigly-sdk-ja) | Java 21 & Spring Boot 3.4 Starter SDK |
-| [iconfigly-cli](https://github.com/PathumSandeepa/iconfigly-cli) | Cross-platform Go CLI |
+| [iconfigly-sdk-ja](https://github.com/PathumSandeepa/iconfigly-sdk-ja) | Java 21 client & Spring Boot 3.4 Starter SDK |
+| [iconfigly-cli](https://github.com/PathumSandeepa/iconfigly-cli) | Cross-platform Go CLI (`iconfigly run` zero-disk injection) |
 | [iconfigly-api](https://github.com/PathumSandeepa/iconfigly-api) | Go 1.27 modular monolith control-plane API |
 | [iconfigly-web](https://github.com/PathumSandeepa/iconfigly-web) | Next.js 16 web console |
 | [iconfigly-infra](https://github.com/PathumSandeepa/iconfigly-infra) | Docker Compose stack & tool runners |
-| [iconfigly-docs](https://github.com/PathumSandeepa/iconfigly-docs) | Marketing site, docs & 9-phase blueprints |
-| [iconfigly-operator](https://github.com/PathumSandeepa/iconfigly-operator) | Kubernetes Operator (Phase 5) |
+| [iconfigly-docs](https://github.com/PathumSandeepa/iconfigly-docs) | Marketing site, docs & engineering blueprints |
+| [iconfigly-operator](https://github.com/PathumSandeepa/iconfigly-operator) | Kubernetes Operator for `ServiceConfigBinding` CRDs |
 
 ---
 
